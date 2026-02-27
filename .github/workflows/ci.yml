@@ -1,0 +1,72 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  test-and-lint:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: taskmaster_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Python 3.12
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+
+    - name: Lint with Ruff
+      run: ruff check .
+
+    - name: Format check with Black
+      run: black --check .
+
+    - name: Type check with Mypy
+      run: mypy app/
+
+    - name: Run Tests with Pytest
+      env:
+        ENVIRONMENT: testing
+        DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/taskmaster_test
+        REDIS_URL: redis://localhost:6379/0
+        SECRET_KEY: test-secret-key
+      run: |
+        pytest --cov=app tests/
+
+  deploy:
+    needs: test-and-lint
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Deploy to Railway
+        # Railway, GitHub reposuna bağlandığında otomatik deploy alır.
+        # Bu adım, pipeline'da deploy sürecinin takip edildiğini göstermek için eklenmiştir.
+        run: echo "Tests passed! Railway will automatically pull the main branch and deploy using the Dockerfile."
